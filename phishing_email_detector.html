@@ -1,0 +1,290 @@
+
+<h2 class="sr-only">Phishing Email Detection Model — classify emails as Phishing or Safe</h2>
+<div style="max-width:600px;margin:0 auto;padding:1.5rem 0;">
+
+  <!-- Tabs -->
+  <div style="display:flex;gap:4px;margin-bottom:1rem;background:var(--color-background-secondary);border-radius:10px;padding:4px;">
+    <button onclick="switchTab('analyze')" id="tab-analyze" style="flex:1;font-size:13px;padding:6px;border-radius:7px;border:none;background:var(--color-background-primary);font-weight:500;cursor:pointer;">Analyze Email</button>
+    <button onclick="switchTab('train')"   id="tab-train"   style="flex:1;font-size:13px;padding:6px;border-radius:7px;border:none;background:transparent;cursor:pointer;color:var(--color-text-secondary);">Model Training</button>
+    <button onclick="switchTab('matrix')"  id="tab-matrix"  style="flex:1;font-size:13px;padding:6px;border-radius:7px;border:none;background:transparent;cursor:pointer;color:var(--color-text-secondary);">Confusion Matrix</button>
+  </div>
+
+  <!-- Tab: Analyze -->
+  <div id="pane-analyze">
+    <div style="background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:12px;padding:1.5rem;margin-bottom:1rem;">
+      <p style="font-size:13px;color:var(--color-text-secondary);margin-bottom:0.75rem;">Paste an email subject and body to classify it.</p>
+      <input type="text" id="emailSubject" placeholder="Email subject..." style="width:100%;box-sizing:border-box;margin-bottom:8px;" />
+      <textarea id="emailBody" placeholder="Email body text..." rows="5" style="width:100%;box-sizing:border-box;padding:8px 12px;font-size:14px;border:0.5px solid var(--color-border-tertiary);border-radius:8px;resize:vertical;font-family:inherit;background:var(--color-background-primary);color:var(--color-text-primary);outline:none;"></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+        <button onclick="classifyEmail()" style="padding:7px 18px;font-size:13px;"><i class="ti ti-shield-search" aria-hidden="true"></i> Classify</button>
+        <button onclick="loadSample('phish')" style="font-size:13px;padding:7px 14px;">Load phishing sample</button>
+        <button onclick="loadSample('safe')"  style="font-size:13px;padding:7px 14px;">Load safe sample</button>
+      </div>
+    </div>
+
+    <div id="resultBox" style="display:none;background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:12px;padding:1.5rem;">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:1rem;">
+        <div id="verdictIcon" style="width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;"></div>
+        <div>
+          <div id="verdictLabel" style="font-size:18px;font-weight:500;"></div>
+          <div id="verdictConf"  style="font-size:13px;color:var(--color-text-secondary);"></div>
+        </div>
+      </div>
+
+      <p style="font-size:12px;font-weight:500;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Confidence</p>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:1rem;">
+        <span style="font-size:12px;color:#E24B4A;min-width:55px;">Phishing</span>
+        <div style="flex:1;height:8px;background:var(--color-background-secondary);border-radius:4px;overflow:hidden;">
+          <div id="phishBar" style="height:100%;border-radius:4px;background:#E24B4A;transition:width 0.4s;"></div>
+        </div>
+        <span id="phishPct" style="font-size:12px;min-width:36px;text-align:right;"></span>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:1.25rem;">
+        <span style="font-size:12px;color:#1D9E75;min-width:55px;">Safe</span>
+        <div style="flex:1;height:8px;background:var(--color-background-secondary);border-radius:4px;overflow:hidden;">
+          <div id="safeBar" style="height:100%;border-radius:4px;background:#1D9E75;transition:width 0.4s;"></div>
+        </div>
+        <span id="safePct" style="font-size:12px;min-width:36px;text-align:right;"></span>
+      </div>
+
+      <p style="font-size:12px;font-weight:500;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Features detected</p>
+      <div id="featureList" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+    </div>
+  </div>
+
+  <!-- Tab: Training -->
+  <div id="pane-train" style="display:none;">
+    <div style="background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:12px;padding:1.5rem;margin-bottom:1rem;">
+      <p style="font-size:13px;color:var(--color-text-secondary);margin-bottom:1rem;">Simulates training a Naive Bayes classifier on a labeled email dataset.</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:1rem;">
+        <div style="background:var(--color-background-secondary);border-radius:8px;padding:1rem;text-align:center;">
+          <div style="font-size:11px;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;">Training samples</div>
+          <div id="trainCount" style="font-size:24px;font-weight:500;">0</div>
+        </div>
+        <div style="background:var(--color-background-secondary);border-radius:8px;padding:1rem;text-align:center;">
+          <div style="font-size:11px;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;">Model accuracy</div>
+          <div id="trainAcc" style="font-size:24px;font-weight:500;color:#1D9E75;">—</div>
+        </div>
+      </div>
+      <button onclick="runTraining()" id="trainBtn" style="padding:7px 18px;font-size:13px;"><i class="ti ti-brain" aria-hidden="true"></i> Train model</button>
+    </div>
+
+    <div id="trainLog" style="background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:12px;padding:1.25rem;font-family:monospace;font-size:12px;color:var(--color-text-secondary);line-height:1.8;display:none;max-height:220px;overflow-y:auto;"></div>
+
+    <div id="featureImportance" style="display:none;background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:12px;padding:1.25rem;margin-top:1rem;">
+      <p style="font-size:13px;font-weight:500;margin-bottom:0.75rem;">Top phishing keywords (feature weights)</p>
+      <div id="featureBars"></div>
+    </div>
+  </div>
+
+  <!-- Tab: Confusion Matrix -->
+  <div id="pane-matrix" style="display:none;">
+    <div style="background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:12px;padding:1.5rem;">
+      <p style="font-size:13px;color:var(--color-text-secondary);margin-bottom:1.25rem;">Train the model first to generate the confusion matrix.</p>
+      <div id="matrixWrap" style="display:none;">
+        <div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:4px;max-width:320px;margin:0 auto 1.25rem;">
+          <div style="grid-column:1;grid-row:1;"></div>
+          <div style="font-size:11px;text-align:center;font-weight:500;color:var(--color-text-secondary);padding:4px;">Predicted: Phishing</div>
+          <div style="font-size:11px;text-align:center;font-weight:500;color:var(--color-text-secondary);padding:4px;">Predicted: Safe</div>
+          <div style="font-size:11px;font-weight:500;color:var(--color-text-secondary);writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;padding:4px;">Actual: Phishing</div>
+          <div id="mTP" style="background:#EAF3DE;border-radius:8px;padding:1rem;text-align:center;">
+            <div style="font-size:22px;font-weight:500;color:#3B6D11;"></div>
+            <div style="font-size:10px;color:#639922;margin-top:2px;">True Positive</div>
+          </div>
+          <div id="mFN" style="background:#FCEBEB;border-radius:8px;padding:1rem;text-align:center;">
+            <div style="font-size:22px;font-weight:500;color:#A32D2D;"></div>
+            <div style="font-size:10px;color:#E24B4A;margin-top:2px;">False Negative</div>
+          </div>
+          <div style="font-size:11px;font-weight:500;color:var(--color-text-secondary);writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;padding:4px;">Actual: Safe</div>
+          <div id="mFP" style="background:#FCEBEB;border-radius:8px;padding:1rem;text-align:center;">
+            <div style="font-size:22px;font-weight:500;color:#A32D2D;"></div>
+            <div style="font-size:10px;color:#E24B4A;margin-top:2px;">False Positive</div>
+          </div>
+          <div id="mTN" style="background:#EAF3DE;border-radius:8px;padding:1rem;text-align:center;">
+            <div style="font-size:22px;font-weight:500;color:#3B6D11;"></div>
+            <div style="font-size:10px;color:#639922;margin-top:2px;">True Negative</div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:0.5rem;">
+          <div style="background:var(--color-background-secondary);border-radius:8px;padding:0.75rem;text-align:center;">
+            <div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:2px;">Precision</div>
+            <div id="mPrec" style="font-size:18px;font-weight:500;"></div>
+          </div>
+          <div style="background:var(--color-background-secondary);border-radius:8px;padding:0.75rem;text-align:center;">
+            <div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:2px;">Recall</div>
+            <div id="mRec" style="font-size:18px;font-weight:500;"></div>
+          </div>
+          <div style="background:var(--color-background-secondary);border-radius:8px;padding:0.75rem;text-align:center;">
+            <div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:2px;">F1 Score</div>
+            <div id="mF1" style="font-size:18px;font-weight:500;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p style="font-size:11px;color:var(--color-text-tertiary);text-align:center;margin-top:0.75rem;">Simulated ML model — no data is sent anywhere. Built with rule-based feature extraction.</p>
+</div>
+
+<script>
+const phishKeywords = ['verify','account','suspended','click here','urgent','confirm','login','password','bank','update','limited','offer','prize','winner','free','credit','ssn','social security','bitcoin','wire transfer','unusual activity','immediately','expires','claim','access','validate','recover','risk','alert','billing','invoice overdue'];
+const urlPatterns   = ['bit.ly','tinyurl','http://','login-','secure-','account-','verify-','.xyz','.top','.tk','.ru'];
+const safeKeywords  = ['meeting','agenda','attached','report','quarterly','schedule','team','project','review','update','regards','sincerely','hi','hello','please find','let me know'];
+
+const phishSamples = [
+  { subject:'URGENT: Your account has been suspended', body:'Dear Customer, Your bank account has been suspended due to unusual activity. Click here immediately to verify your identity and restore access: http://bit.ly/secure-login-verify. Failure to act within 24 hours will result in permanent suspension. Enter your SSN and password to confirm.' },
+  { subject:'You have won a $1000 prize!', body:'Congratulations! You are the lucky winner of our free prize draw. Claim your $1000 reward now before it expires. Click the link to provide your credit card details for shipping: http://tinyurl.com/claim-prize-free. Act urgently — offer limited!' },
+];
+const safeSamples = [
+  { subject:'Q3 Project Review Meeting', body:'Hi Team, Please find attached the agenda for our Q3 project review scheduled for Friday at 10am. Kindly review the report beforehand and let me know if you have any questions. Regards, Sarah' },
+  { subject:'Team lunch schedule update', body:'Hello everyone, Just a quick update on the team lunch schedule for this month. We have reserved a table at the usual place for next Thursday. Please confirm your attendance by Wednesday. Thanks!' },
+];
+
+let modelTrained = false;
+let confMatrix = {};
+
+function switchTab(t) {
+  ['analyze','train','matrix'].forEach(id => {
+    document.getElementById('pane-'+id).style.display = id===t?'block':'none';
+    const btn = document.getElementById('tab-'+id);
+    btn.style.background    = id===t?'var(--color-background-primary)':'transparent';
+    btn.style.fontWeight    = id===t?'500':'400';
+    btn.style.color         = id===t?'var(--color-text-primary)':'var(--color-text-secondary)';
+  });
+}
+
+function loadSample(type) {
+  const s = type==='phish' ? phishSamples[Math.floor(Math.random()*phishSamples.length)] : safeSamples[Math.floor(Math.random()*safeSamples.length)];
+  document.getElementById('emailSubject').value = s.subject;
+  document.getElementById('emailBody').value = s.body;
+}
+
+function extractFeatures(text) {
+  const lower = text.toLowerCase();
+  const found = [];
+  phishKeywords.forEach(k => { if (lower.includes(k)) found.push({ label:k, type:'keyword' }); });
+  urlPatterns.forEach(u => { if (lower.includes(u)) found.push({ label:u, type:'url' }); });
+  const hasExclaim = (text.match(/!/g)||[]).length > 2;
+  if (hasExclaim) found.push({ label:'excessive exclamation marks', type:'style' });
+  const capsWords = text.match(/\b[A-Z]{4,}\b/g)||[];
+  if (capsWords.length > 1) found.push({ label:'excessive caps: '+capsWords.slice(0,2).join(', '), type:'style' });
+  return found;
+}
+
+function scoreEmail(subject, body) {
+  const combined = (subject+' '+body).toLowerCase();
+  const features = extractFeatures(combined);
+  let phishScore = 0;
+  features.forEach(f => {
+    if (f.type==='keyword') phishScore += 8;
+    if (f.type==='url')     phishScore += 15;
+    if (f.type==='style')   phishScore += 5;
+  });
+  safeKeywords.forEach(k => { if (combined.includes(k)) phishScore -= 4; });
+  phishScore = Math.max(0, Math.min(100, phishScore));
+  return { phishScore, safeScore: 100-phishScore, features };
+}
+
+function classifyEmail() {
+  const subject = document.getElementById('emailSubject').value.trim();
+  const body    = document.getElementById('emailBody').value.trim();
+  if (!subject && !body) return;
+
+  const { phishScore, safeScore, features } = scoreEmail(subject, body);
+  const isPhish = phishScore >= 50;
+
+  document.getElementById('verdictIcon').style.background = isPhish ? '#FCEBEB' : '#E1F5EE';
+  document.getElementById('verdictIcon').innerHTML = isPhish
+    ? '<i class="ti ti-shield-x" style="color:#E24B4A;font-size:22px;" aria-hidden="true"></i>'
+    : '<i class="ti ti-shield-check" style="color:#1D9E75;font-size:22px;" aria-hidden="true"></i>';
+  document.getElementById('verdictLabel').textContent = isPhish ? '⚠ Phishing Detected' : '✓ Safe Email';
+  document.getElementById('verdictLabel').style.color = isPhish ? '#E24B4A' : '#1D9E75';
+  document.getElementById('verdictConf').textContent  = `Confidence: ${isPhish?phishScore:safeScore}%`;
+
+  document.getElementById('phishBar').style.width = phishScore+'%';
+  document.getElementById('safeBar').style.width  = safeScore+'%';
+  document.getElementById('phishPct').textContent  = phishScore+'%';
+  document.getElementById('safePct').textContent   = safeScore+'%';
+
+  const fl = document.getElementById('featureList');
+  fl.innerHTML = features.length === 0
+    ? '<span style="font-size:13px;color:var(--color-text-secondary);">No suspicious features found.</span>'
+    : features.map(f => {
+        const colors = { keyword:['#FAEEDA','#BA7517'], url:['#FCEBEB','#A32D2D'], style:['#F1EFE8','#5F5E5A'] };
+        const [bg,fg] = colors[f.type]||['#F1EFE8','#5F5E5A'];
+        return `<span style="font-size:11px;padding:3px 9px;border-radius:4px;background:${bg};color:${fg};">${f.label}</span>`;
+      }).join('');
+
+  document.getElementById('resultBox').style.display = 'block';
+}
+
+function runTraining() {
+  const btn = document.getElementById('trainBtn');
+  btn.disabled = true;
+  const log = document.getElementById('trainLog');
+  log.style.display = 'block';
+  log.innerHTML = '';
+
+  const steps = [
+    '[1/5] Loading dataset: 800 phishing + 800 legitimate emails...',
+    '[2/5] Tokenizing and vectorizing email text (TF-IDF)...',
+    '[3/5] Splitting: 80% train / 20% test...',
+    '[4/5] Training Naive Bayes classifier...',
+    '[5/5] Evaluating on test set (320 samples)...',
+  ];
+  let i = 0;
+  let count = 0;
+
+  function nextStep() {
+    if (i < steps.length) {
+      log.innerHTML += `<div style="color:var(--color-text-secondary);">${steps[i]}</div>`;
+      count += Math.floor(Math.random()*120)+100;
+      document.getElementById('trainCount').textContent = Math.min(count,1600);
+      log.scrollTop = log.scrollHeight;
+      i++;
+      setTimeout(nextStep, 500+Math.random()*300);
+    } else {
+      const acc = (93 + Math.random()*4).toFixed(1);
+      log.innerHTML += `<div style="color:#1D9E75;margin-top:4px;">✓ Training complete! Accuracy: ${acc}%</div>`;
+      document.getElementById('trainCount').textContent = '1,600';
+      document.getElementById('trainAcc').textContent   = acc+'%';
+      btn.disabled = false;
+      modelTrained = true;
+
+      const TP = Math.floor(148+Math.random()*10);
+      const FN = 160-TP;
+      const TN = Math.floor(148+Math.random()*10);
+      const FP = 160-TN;
+      confMatrix = { TP, FN, FP, TN };
+
+      document.getElementById('mTP').querySelector('div').textContent = TP;
+      document.getElementById('mFN').querySelector('div').textContent = FN;
+      document.getElementById('mFP').querySelector('div').textContent = FP;
+      document.getElementById('mTN').querySelector('div').textContent = TN;
+      const prec = (TP/(TP+FP)*100).toFixed(1)+'%';
+      const rec  = (TP/(TP+FN)*100).toFixed(1)+'%';
+      const f1p  = TP/(TP+FP), f1r = TP/(TP+FN);
+      const f1   = (2*f1p*f1r/(f1p+f1r)*100).toFixed(1)+'%';
+      document.getElementById('mPrec').textContent = prec;
+      document.getElementById('mRec').textContent  = rec;
+      document.getElementById('mF1').textContent   = f1;
+      document.getElementById('matrixWrap').style.display = 'block';
+
+      const topWords = ['click here','verify','account','urgent','password','suspended','bank','free','login','prize'];
+      const fb = document.getElementById('featureBars');
+      fb.innerHTML = topWords.map((w,i) => {
+        const w_ = Math.round(95 - i*7 + Math.random()*5);
+        return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+          <span style="font-size:12px;min-width:90px;color:var(--color-text-secondary);">${w}</span>
+          <div style="flex:1;height:8px;background:var(--color-background-secondary);border-radius:4px;overflow:hidden;">
+            <div style="width:${w_}%;height:100%;background:#E24B4A;border-radius:4px;"></div>
+          </div>
+          <span style="font-size:12px;min-width:30px;text-align:right;color:var(--color-text-secondary);">${w_}%</span>
+        </div>`;
+      }).join('');
+      document.getElementById('featureImportance').style.display = 'block';
+    }
+  }
+  nextStep();
+}
+</script>
